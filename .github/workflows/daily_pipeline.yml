@@ -1,0 +1,43 @@
+name: Daily TCG Pipeline
+
+on:
+  schedule:
+    - cron: '0 11 * * *'    # 6:00 AM ET = 11:00 AM UTC
+  workflow_dispatch:          # Allow manual trigger
+
+jobs:
+  run-pipeline:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: api
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Seed database if empty
+        run: python db/seed.py
+        env:
+          DB_PATH: db/tcg.db
+
+      - name: Run pipeline
+        run: python pipeline/run_pipeline.py
+        env:
+          DB_PATH:                        db/tcg.db
+          EBAY_APP_ID:                    ${{ secrets.EBAY_APP_ID }}
+          POKEMONPRICETRACKER_API_KEY:    ${{ secrets.POKEMONPRICETRACKER_API_KEY }}
+          POKEMONPRICETRACKER_BASE_URL:   ${{ secrets.POKEMONPRICETRACKER_BASE_URL }}
+
+      - name: Upload DB artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: tcg-db-${{ github.run_id }}
+          path: api/db/tcg.db
+          retention-days: 7
